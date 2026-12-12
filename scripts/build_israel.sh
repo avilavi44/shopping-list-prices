@@ -5,10 +5,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git pull -q --ff-only
-[ -d .venv ] || python3 -m venv .venv
+[ -d .venv ] || "${PYTHON:-python3.12}" -m venv .venv
 .venv/bin/pip install -q il-supermarket-scraper==1.1.5
 out=$(mktemp -d)
-for chain in $(python3 -c 'import json; print(" ".join(k for k,v in json.load(open("config/chains.json")).items() if v.get("israelOnly")))'); do
+for chain in $(.venv/bin/python -c 'import json; print(" ".join(k for k,v in json.load(open("config/chains.json")).items() if v.get("israelOnly")))'); do
   PYTHONPATH=scripts .venv/bin/python scripts/build_chain.py "$chain" "$out" || echo "$chain failed"
 done
 tar -czf "$out/site.tar.gz" -C "$out" stores prices

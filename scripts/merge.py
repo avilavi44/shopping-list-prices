@@ -54,10 +54,13 @@ def main():
         for s in load(path, []):
             address = re.sub(r"^(רחוב|רח['.]|שד['.]?|שדרות)\s*", "", s["address"].strip())
             address = "" if address.lower() in ("", "unknown") else address
-            point = (address and geo.find(f"{address}, {s['city']}")) or geo.find(s["city"])
+            point = (address and geo.find(f"{address}, {s['city']}")) or geo.find(f"{s['name']}, {s['city']}")
+            approx = not point
+            point = point or geo.find(s["city"])
             if not point:
                 continue
-            stores.append({"chain": chain, **s, "lat": point[0], "lon": point[1]})
+            # "approx": only the town is known; the app looks the address up on the phone.
+            stores.append({"chain": chain, **s, "lat": point[0], "lon": point[1], **({"approx": True} if approx else {})})
             used.add(chain)
     geo.save()
     index = {
