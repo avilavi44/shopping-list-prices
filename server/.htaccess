@@ -1,0 +1,12 @@
+# Every request goes to index.php; the code and tool folders are never served.
+Options -Indexes
+RewriteEngine On
+# Apache drops the Authorization header before PHP unless it is passed on.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteRule ^(src|bin|tests)(/|$) - [F,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+<FilesMatch "\.(md|sqlite|json|gz)$">
+  Require all denied
+</FilesMatch>

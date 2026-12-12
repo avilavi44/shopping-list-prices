@@ -61,6 +61,12 @@ jobs:
           fi
       - run: cp -r web/. site/
       - run: python3 scripts/merge.py site
+      # One SQLite file of everything, for the prices MCP server (server/), which downloads it each morning.
+      - name: Build prices.sqlite.gz
+        run: |
+          python3 scripts/fold.py
+          php server/tests/fold.php
+          python3 scripts/build_sqlite.py site
       - name: Keep the geocoding cache
         run: |
           git config user.name "github-actions[bot]"
