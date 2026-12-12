@@ -12,7 +12,8 @@ from il_supermarket_scarper.utils import DiskFileOutput
 from xmlnorm import records, promotions
 from region import Region
 
-ONLINE_ONLY = re.compile(r"וולט|wolt|אונליין|משלוחים|online|ליקוט", re.I)
+# Branches that aren't a supermarket you walk into: delivery-only depots, and Shufersal's BE drugstores.
+ONLINE_ONLY = re.compile(r"וולט|wolt|אונליין|משלוחים|online|ליקוט|^\s*be\b", re.I)
 
 
 def download(chain, ftype, dest, **kw):
