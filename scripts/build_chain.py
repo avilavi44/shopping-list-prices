@@ -1,0 +1,138 @@
+"""Download one chain's branch list and latest full price files for branches in the region.
+
+Writes:
+  <out>/stores/<CHAIN>.json          branches in the region (no coordinates yet)
+  <out>/prices/<CHAIN>/<store>.json  one compact price list per branch
+"""
+import asyncio, datetime, glob, json, os, re, shutil, sys, tempfile
+
+from il_supermarket_scarper import ScraperFactory, FileTypesFilters
+from il_supermarket_scarper.utils import DiskFileOutput
+
+from xmlnorm import records
+from region import Region
+
+ONLINE_ONLY = re.compile(r"וולט|wolt|אונליין|משלוחים|online|ליקוט", re.I)
+
+
+def download(chain, ftype, dest, **kw):
+    scraper = ScraperFactory.get(chain)(file_output=DiskFileOutput(storage_path=dest))
+
+    async def run():
+        async for _ in scraper.scrape(files_types=[ftype], **kw):
+            pass
+
+    asyncio.run(run())
+    return [f for f in glob.glob(os.path.join(dest, "**", "*"), recursive=True)
+            if os.path.isfile(f) and f.lower().endswith(".xml")]
+
+
+def store_key(raw):
+    return str(int(raw)) if raw.isdigit() else raw
+
+
+def branches_in_region(chain, work, region):
+    files = download(chain, FileTypesFilters.STORE_FILE.name, os.path.join(work, "stores"), limit=1)
+    if not files:
+        raise SystemExit(f"{chain}: no stores file")
+    out = {}
+    for r in records(max(files, key=os.path.getsize), "storeid"):
+        name, address = r.get("storename", ""), r.get("address", "")
+        if r.get("storetype") == "2" or ONLINE_ONLY.search(name):
+            continue
+        city = region.city_for(name, r.get("city", ""), address)
+        if city is None:
+            continue
+        key = store_key(r["storeid"])
+        out[key] = {"id": key, "name": name.strip(), "address": address.strip(),
+                    "city": city["name"]}
+    return out
+
+
+def price_file_store(path):
+    """Store id from a file name like PriceFull7290027600007-001-336-20261212-010000.xml."""
+    parts = os.path.basename(path).split("-")
+    return store_key(parts[2]) if len(parts) > 3 else None
+
+
+def number(text):
+    try:
+        return round(float(text), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def read_prices(path):
+    """{itemcode: (price, catalog entry)} for one branch's full price file."""
+    items = {}
+    for r in records(path, "itemcode"):
+        price = number(r.get("itemprice"))
+        name = (r.get("itemname") or r.get("itemnm") or "").strip()
+        if not price or not name:
+            continue
+        items[r["itemcode"]] = (price, [
+            r["itemcode"], name,
+            number(r.get("quantity")),
+            (r.get("unitqty") or r.get("unitofmeasure") or "").strip(),
+            1 if r.get("bisweighted") in ("1", "true") else 0,
+            (r.get("manufacturername") or r.get("manufacturename") or "").strip(),
+        ])
+    return items
+
+
+def write_json(path, value, pretty=False):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(value, fh, ensure_ascii=False, indent=0 if pretty else None,
+                  separators=None if pretty else (",", ":"))
+
+
+def main():
+    chain, out = sys.argv[1], sys.argv[2]
+    region = Region.load()
+    work = tempfile.mkdtemp()
+    stores = branches_in_region(chain, work, region)
+    print(f"{chain}: {len(stores)} branches in region")
+    if not stores:
+        return
+    ids = "|".join(sorted({f"0*{s}" if s.isdigit() else re.escape(s) for s in stores}))
+    regex = rf"(?i)pricefull\d+-\d+-(?:{ids})-"
+    files = []
+    today = datetime.date.today()
+    for back in range(3):
+        day = today - datetime.timedelta(days=back)
+        files = download(chain, FileTypesFilters.PRICE_FULL_FILE.name, os.path.join(work, f"prices{back}"),
+                         when_date=datetime.datetime.combine(day, datetime.time()), file_name_regex=regex)
+        if files:
+            break
+    latest = {}
+    for f in sorted(files):  # names end with a timestamp, so the last one per store wins
+        sid = price_file_store(f)
+        if sid in stores:
+            latest[sid] = f
+
+    # One catalog per chain; each branch file holds only prices, in catalog order.
+    branch_prices, catalog = {}, {}
+    for sid, f in latest.items():
+        items = read_prices(f)
+        if len(items) < 50:
+            continue
+        stamp = os.path.basename(f).split("-")[3][:8]
+        stores[sid]["date"] = stamp if stamp.isdigit() else today.strftime("%Y%m%d")
+        stores[sid]["items"] = len(items)
+        branch_prices[sid] = {code: price for code, (price, _) in items.items()}
+        for code, (_, entry) in items.items():
+            catalog.setdefault(code, entry)
+    codes = sorted(catalog)
+    write_json(os.path.join(out, "prices", chain, "catalog.json"), [catalog[c] for c in codes])
+    for sid, prices in branch_prices.items():
+        write_json(os.path.join(out, "prices", chain, f"{sid}.json"),
+                   {"date": stores[sid]["date"], "p": [prices.get(c) for c in codes]})
+    kept = [stores[sid] for sid in branch_prices]
+    write_json(os.path.join(out, "stores", f"{chain}.json"), kept, pretty=True)
+    print(f"{chain}: wrote {len(kept)} of {len(stores)} branches, catalog {len(codes)} items")
+    shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

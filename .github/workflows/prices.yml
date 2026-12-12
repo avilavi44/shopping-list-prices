@@ -1,0 +1,63 @@
+name: prices
+on:
+  schedule:
+    - cron: "30 3 * * *"   # 05:30/06:30 Israel time, after the chains publish the night's files
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency: { group: prices, cancel-in-progress: false }
+
+jobs:
+  chains:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "list=$(python3 -c 'import json; print(json.dumps(list(json.load(open("config/chains.json")))))')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: chains
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        chain: ${{ fromJson(needs.chains.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install il-supermarket-scraper==1.1.5
+      - run: python scripts/build_chain.py ${{ matrix.chain }} site
+        working-directory: .
+        env: { PYTHONPATH: scripts }
+      - uses: actions/upload-artifact@v4
+        with: { name: "chain-${{ matrix.chain }}", path: site, if-no-files-found: ignore, retention-days: 2 }
+
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "chain-*", path: site, merge-multiple: true }
+      - run: python3 scripts/merge.py site
+      - name: Keep the geocoding cache
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add geocache.json
+          git diff --cached --quiet || (git commit -m "Update geocoding cache" && git push)
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

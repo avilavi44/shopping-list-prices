@@ -1,0 +1,76 @@
+"""Join the per-chain branch lists into site/index.json and place every branch on the map."""
+import datetime, glob, re, json, os, sys, time, urllib.parse, urllib.request
+
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+CACHE = os.path.join(ROOT, "geocache.json")
+AGENT = "shopping-list-prices/1.0 (+https://github.com/avilavi44/shopping-list-prices)"
+
+
+def load(path, default):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return default
+
+
+class Geocoder:
+    """OpenStreetMap Nominatim, one request a second, every answer cached in the repo."""
+
+    def __init__(self):
+        self.cache = load(CACHE, {})
+        self.last = 0.0
+
+    def find(self, query):
+        if query in self.cache:
+            return self.cache[query]
+        time.sleep(max(0.0, 1.1 - (time.time() - self.last)))
+        url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
+            {"q": query, "format": "jsonv2", "limit": 1, "countrycodes": "il"})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=20) as r:
+                hits = json.load(r)
+        except Exception as error:  # a failed lookup is retried on the next run
+            print("geocode failed:", query, error)
+            self.last = time.time()
+            return None
+        self.last = time.time()
+        point = [round(float(hits[0]["lat"]), 5), round(float(hits[0]["lon"]), 5)] if hits else None
+        self.cache[query] = point
+        return point
+
+    def save(self):
+        with open(CACHE, "w", encoding="utf-8") as fh:
+            json.dump(self.cache, fh, ensure_ascii=False, indent=0, sort_keys=True)
+
+
+def main():
+    site = sys.argv[1]
+    chains = load(os.path.join(ROOT, "config", "chains.json"), {})
+    geo = Geocoder()
+    stores, used = [], set()
+    for path in sorted(glob.glob(os.path.join(site, "stores", "*.json"))):
+        chain = os.path.basename(path)[:-5]
+        for s in load(path, []):
+            address = re.sub(r"^(רחוב|רח['.]|שד['.]?|שדרות)\s*", "", s["address"].strip())
+            address = "" if address.lower() in ("", "unknown") else address
+            point = (address and geo.find(f"{address}, {s['city']}")) or geo.find(s["city"])
+            if not point:
+                continue
+            stores.append({"chain": chain, **s, "lat": point[0], "lon": point[1]})
+            used.add(chain)
+    geo.save()
+    index = {
+        "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes"),
+        "note": "מחירי מדף מקבצי שקיפות המחירים, ללא מבצעים ומחירי מועדון",
+        "chains": [{"id": c, "name": v["name"], **({"online": v["online"]} if "online" in v else {})}
+                   for c, v in chains.items() if c in used],
+        "stores": stores,
+    }
+    with open(os.path.join(site, "index.json"), "w", encoding="utf-8") as fh:
+        json.dump(index, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"index: {len(index['chains'])} chains, {len(stores)} branches")
+
+
+if __name__ == "__main__":
+    main()
