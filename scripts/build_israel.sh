@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds the chains that block servers abroad (israelOnly in config/chains.json) on a computer in
 # Israel and uploads them to the "israel-chains" release, where the nightly GitHub job picks them up.
-# Run nightly before 05:30 UTC, e.g. cron: 0 3 * * * /path/to/shopping-list-prices/scripts/build_israel.sh
+# Runs nightly on Avi's Raspberry Pi (works-pi) from cron, before the 03:30 UTC GitHub job:
+#   15 4 * * * /mnt/ssd/projects/shopping-list-prices/scripts/build_israel.sh >> ~/.cache/build_israel.log 2>&1  (Israel time)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git pull -q --ff-only
-[ -d .venv ] || "${PYTHON:-python3.12}" -m venv .venv
+[ -d .venv ] || "${PYTHON:-$(command -v python3.12 || command -v python3)}" -m venv .venv
 .venv/bin/pip install -q il-supermarket-scraper==1.1.5
 out=$(mktemp -d)
 for chain in $(.venv/bin/python -c 'import json; print(" ".join(k for k,v in json.load(open("config/chains.json")).items() if v.get("israelOnly")))'); do
