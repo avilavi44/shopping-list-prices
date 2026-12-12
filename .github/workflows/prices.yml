@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: read
-        run: echo "list=$(python3 -c 'import json; print(json.dumps(list(json.load(open("config/chains.json")))))')" >> "$GITHUB_OUTPUT"
+        run: echo "list=$(python3 -c 'import json; c=json.load(open("config/chains.json")); print(json.dumps([k for k,v in c.items() if not v.get("israelOnly")]))')" >> "$GITHUB_OUTPUT"
 
   build:
     needs: chains
@@ -50,6 +50,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: "chain-*", path: site, merge-multiple: true }
+      - name: Add the chains built in Israel (they block servers abroad), if fresh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if gh release download israel-chains --pattern site.tar.gz --dir /tmp/il 2>/dev/null; then
+            age=$(( $(date +%s) - $(gh release view israel-chains --json assets -q '.assets[0].updatedAt' | xargs -I{} date -d {} +%s) ))
+            if [ "$age" -lt 129600 ]; then tar -xzf /tmp/il/site.tar.gz -C site; echo "added Israel chains"; else echo "Israel chains are stale"; fi
+          else
+            echo "no Israel chains yet"
+          fi
+      - run: cp -r web/. site/
       - run: python3 scripts/merge.py site
       - name: Keep the geocoding cache
         run: |

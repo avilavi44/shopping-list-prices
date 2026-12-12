@@ -1,23 +1,96 @@
 {
- "SHUFERSAL": {"name": "שופרסל", "online": {"home": "https://www.shufersal.co.il/online/he", "search": "https://www.shufersal.co.il/online/he/search?text={q}"}},
- "RAMI_LEVY": {"name": "רמי לוי", "online": {"home": "https://www.rami-levy.co.il/he/online", "search": "https://www.rami-levy.co.il/he/online/search?q={q}"}},
- "VICTORY_NEW_SOURCE": {"name": "ויקטורי", "online": {"home": "https://www.victoryonline.co.il/"}},
- "YOHANANOF": {"name": "יוחננוף", "online": {"home": "https://yochananof.co.il/"}},
- "OSHER_AD": {"name": "אושר עד"},
- "MAHSANI_ASHUK_NEW_SOURCE": {"name": "מחסני השוק"},
- "STOP_MARKET": {"name": "סטופ מרקט"},
- "FRESH_MARKET_AND_SUPER_DOSH": {"name": "מחסני מזון / פרש מרקט"},
- "SALACH_DABACH": {"name": "דבאח"},
- "YAYNO_BITAN_AND_CARREFOUR": {"name": "קרפור / יינות ביתן", "online": {"home": "https://www.carrefour.co.il/"}},
- "TIV_TAAM": {"name": "טיב טעם", "online": {"home": "https://www.tivtaam.co.il/"}},
- "KESHET": {"name": "קשת טעמים", "online": {"home": "https://www.keshet-teamim.co.il/"}},
- "HAZI_HINAM": {"name": "חצי חינם", "online": {"home": "https://shop.hazi-hinam.co.il/"}},
- "KING_STORE": {"name": "קינג סטור"},
- "NETIV_HASED": {"name": "נתיב החסד"},
- "SUPER_SAPIR": {"name": "נטו / המכולת"},
- "POLIZER": {"name": "פוליצר"},
- "MAAYAN_2000": {"name": "מעיין 2000"},
- "CITY_MARKET_KIRYATGAT": {"name": "סיטי מרקט"},
- "SHUK_AHIR": {"name": "שוק העיר"},
- "YELLOW": {"name": "יילו (פז)"}
+ "SHUFERSAL": {
+  "name": "שופרסל",
+  "online": {
+   "home": "https://www.shufersal.co.il/online/he",
+   "search": "https://www.shufersal.co.il/online/he/search?text={q}"
+  }
+ },
+ "RAMI_LEVY": {
+  "name": "רמי לוי",
+  "online": {
+   "home": "https://www.rami-levy.co.il/he/online",
+   "search": "https://www.rami-levy.co.il/he/online/search?q={q}"
+  }
+ },
+ "VICTORY_NEW_SOURCE": {
+  "name": "ויקטורי",
+  "online": {
+   "home": "https://www.victoryonline.co.il/"
+  },
+  "israelOnly": true
+ },
+ "YOHANANOF": {
+  "name": "יוחננוף",
+  "online": {
+   "home": "https://yochananof.co.il/"
+  }
+ },
+ "OSHER_AD": {
+  "name": "אושר עד"
+ },
+ "MAHSANI_ASHUK_NEW_SOURCE": {
+  "name": "מחסני השוק",
+  "israelOnly": true
+ },
+ "STOP_MARKET": {
+  "name": "סטופ מרקט"
+ },
+ "FRESH_MARKET_AND_SUPER_DOSH": {
+  "name": "מחסני מזון / פרש מרקט"
+ },
+ "SALACH_DABACH": {
+  "name": "דבאח"
+ },
+ "YAYNO_BITAN_AND_CARREFOUR": {
+  "name": "קרפור / יינות ביתן",
+  "online": {
+   "home": "https://www.carrefour.co.il/"
+  },
+  "israelOnly": true
+ },
+ "TIV_TAAM": {
+  "name": "טיב טעם",
+  "online": {
+   "home": "https://www.tivtaam.co.il/"
+  }
+ },
+ "KESHET": {
+  "name": "קשת טעמים",
+  "online": {
+   "home": "https://www.keshet-teamim.co.il/"
+  }
+ },
+ "HAZI_HINAM": {
+  "name": "חצי חינם",
+  "online": {
+   "home": "https://shop.hazi-hinam.co.il/"
+  },
+  "israelOnly": true
+ },
+ "KING_STORE": {
+  "name": "קינג סטור"
+ },
+ "NETIV_HASED": {
+  "name": "נתיב החסד",
+  "israelOnly": true
+ },
+ "SUPER_SAPIR": {
+  "name": "נטו / המכולת"
+ },
+ "POLIZER": {
+  "name": "פוליצר"
+ },
+ "MAAYAN_2000": {
+  "name": "מעיין 2000"
+ },
+ "CITY_MARKET_KIRYATGAT": {
+  "name": "סיטי מרקט"
+ },
+ "SHUK_AHIR": {
+  "name": "שוק העיר"
+ },
+ "YELLOW": {
+  "name": "יילו (פז)"
+ }
 }
