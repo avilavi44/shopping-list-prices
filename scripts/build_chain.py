@@ -9,7 +9,7 @@ import asyncio, datetime, glob, json, os, re, shutil, sys, tempfile
 from il_supermarket_scarper import ScraperFactory, FileTypesFilters
 from il_supermarket_scarper.utils import DiskFileOutput
 
-from xmlnorm import records
+from xmlnorm import records, promotions
 from region import Region
 
 ONLINE_ONLY = re.compile(r"וולט|wolt|אונליין|משלוחים|online|ליקוט", re.I)
@@ -80,6 +80,45 @@ def read_prices(path):
     return items
 
 
+def read_deals(chain, work, store, known_codes):
+    """Current promotions open to everyone at one branch (club-only deals and coupons left out):
+    [[itemcode, min quantity, price for that quantity, last day YYYYMMDD, description]]."""
+    regex = rf"(?i)promofull\d+-\d+-0*{store}-"
+    files = []
+    today = datetime.date.today()
+    for back in range(3):
+        day = today - datetime.timedelta(days=back)
+        files = download(chain, FileTypesFilters.PROMO_FULL_FILE.name, os.path.join(work, f"promo{back}"),
+                         when_date=datetime.datetime.combine(day, datetime.time()), file_name_regex=regex)
+        if files:
+            break
+    if not files:
+        return []
+    now = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M")
+    deals = {}
+    for promo in promotions(sorted(files)[-1]):
+        club = promo.get("clubid", "0")
+        if not club.startswith("0") or promo.get("additionaliscoupon") == "1":
+            continue
+        start, end = promo.get("promotionstartdatetime", ""), promo.get("promotionenddatetime", "")
+        if (start and start[:16] > now) or (end and end[:16] < now):
+            continue
+        items = promo["items"]
+        if not items or len(items) > 300:  # store-wide promotions say nothing about a product
+            continue
+        description = promo.get("promotiondescription", "").strip()
+        for it in items:
+            code = it.get("itemcode")
+            price = number(it.get("discountedprice"))
+            minimum = number(it.get("minqty")) or 1
+            if code not in known_codes or not price or price <= 0:
+                continue
+            row = [code, minimum, price, end[:10].replace("-", ""), description]
+            if code not in deals or price / minimum < deals[code][2] / deals[code][1]:
+                deals[code] = row
+    return sorted(deals.values())
+
+
 def write_json(path, value, pretty=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -128,6 +167,10 @@ def main():
     for sid, prices in branch_prices.items():
         write_json(os.path.join(out, "prices", chain, f"{sid}.json"),
                    {"date": stores[sid]["date"], "p": [prices.get(c) for c in codes]})
+    if branch_prices:
+        deals = read_deals(chain, work, max(branch_prices, key=lambda sid: stores[sid]["items"]), set(codes))
+        write_json(os.path.join(out, "prices", chain, "deals.json"), {"date": today.strftime("%Y%m%d"), "d": deals})
+        print(f"{chain}: {len(deals)} deals")
     kept = [stores[sid] for sid in branch_prices]
     write_json(os.path.join(out, "stores", f"{chain}.json"), kept, pretty=True)
     print(f"{chain}: wrote {len(kept)} of {len(stores)} branches, catalog {len(codes)} items")
