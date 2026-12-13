@@ -62,16 +62,21 @@ UNKNOWN = {"", ",", "---", "לא ידוע", "unknown", "Unknown", "כללי"}
 
 
 def town_centres(index: dict, region: dict) -> list[tuple]:
-    """Each region town at the average place of its stores (a town with none is left out)."""
+    """Each region town and every spelling of it, at the town's own lat/lon when region.json gives one (a kibbutz
+    or village with no branch of its own), else at the average place of its stores (a town with neither is left
+    out)."""
     rows = []
     for town in region.get("cities", []):
         names = set(town.get("aliases", [])) | {town["name"]}
-        spots = [(s["lat"], s["lon"]) for s in index["stores"] if s.get("city") in names and s.get("lat")]
-        if not spots:
-            continue
-        lat = sum(p[0] for p in spots) / len(spots)
-        lon = sum(p[1] for p in spots) / len(spots)
-        rows += [(town["name"], fold(alias), lat, lon) for alias in sorted(names)]
+        if town.get("lat") is not None and town.get("lon") is not None:
+            lat, lon = float(town["lat"]), float(town["lon"])
+        else:
+            spots = [(s["lat"], s["lon"]) for s in index["stores"] if s.get("city") in names and s.get("lat")]
+            if not spots:
+                continue
+            lat = sum(p[0] for p in spots) / len(spots)
+            lon = sum(p[1] for p in spots) / len(spots)
+        rows += [(town["name"], alias, lat, lon) for alias in sorted({fold(a) for a in names})]
     return rows
 
 
