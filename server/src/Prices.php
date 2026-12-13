@@ -141,7 +141,7 @@ final class Prices
                 }
                 $cost = round($hit['price'] * $w['quantity'], 2);
                 $total += $cost;
-                $lines[] = ['item' => $w['item'], 'product' => $hit['name'], 'barcode' => str_starts_with($hit['code'], 'kg:') ? null : $hit['code'], 'price' => $hit['price'], 'quantity' => $w['quantity'], 'cost' => $cost, 'sameProduct' => $hit['code'] === $w['key']];
+                $lines[] = ['item' => $w['item'], 'product' => $hit['name'], 'barcode' => str_starts_with($hit['code'], 'kg:') ? null : $hit['code'], 'price' => $hit['price'], 'quantity' => $w['quantity'], 'cost' => $cost, 'sameProduct' => $hit['code'] === $w['key'] && ! ($hit['scaled'] ?? false)];
             }
             $quotes[] = [...self::storeOut($store), 'found' => count($lines), 'of' => count($wanted), 'total' => round($total, 2), 'missing' => $missing, 'lines' => $lines];
         }
@@ -166,7 +166,7 @@ final class Prices
             'cheapest' => $quotes[0] ?? null,
             'stores' => $quotes,
             'pricesFrom' => $this->generated(),
-            'note' => 'Each item is priced as one product (the one most nearby stores sell); a store without it is priced with its cheapest product of the same kind and size (sameProduct false). estimatedTotal counts a missing item at its average price elsewhere. '.self::CAVEAT,
+            'note' => 'Each item is priced as one product (the one most nearby stores sell); a store without it is priced with its cheapest product of the same kind and size, or else by unit price from another pack size, marked "מחושב לפי" (sameProduct false). estimatedTotal counts a missing item at its average price elsewhere. '.self::CAVEAT,
         ];
     }
 
@@ -399,7 +399,8 @@ final class Prices
         $code = (string) array_key_first($choice);
         $main = $choice[$code];
         $weighted = (bool) $main[0]['weighted'];
-        $size = self::size($main[0]);
+        // The size most of its listings give: one chain's "1 unit" for a carton of 12 shouldn't decide.
+        $size = self::mostCommon(array_values(array_filter(array_map(self::size(...), $main))));
         $prices = [];
         foreach ($main as $r) {
             if (! isset($prices[$r['store']]) || $r['price'] < $prices[$r['store']]['price']) {
@@ -417,6 +418,25 @@ final class Prices
                 : ! $r['weighted'] && $size !== null && self::size($r) === $size;
             if ($same && (! isset($prices[$store]) || $r['price'] < $prices[$store]['price'])) {
                 $prices[$store] = ['code' => $r['code'], 'name' => $r['name'], 'price' => (float) $r['price']];
+            }
+        }
+        // Still none: the same kind in another pack size, at its price per unit (12 eggs from a carton of 18).
+        $wantSize = $weighted ? null : self::measure($main[0], $size);
+        if ($wantSize !== null) {
+            foreach ($rows as $r) {
+                $store = $r['store'];
+                $own = $r['weighted'] ? null : self::measure($r);
+                if ((isset($prices[$store]) && ! ($prices[$store]['scaled'] ?? false)) || $own === null || $own[1] !== $wantSize[1]) {
+                    continue;
+                }
+                $ratio = $wantSize[0] / $own[0];
+                if ($ratio < 1 / 3 || $ratio > 3) {
+                    continue;
+                }
+                $price = round((float) $r['price'] * $ratio, 2);
+                if (! isset($prices[$store]) || $price < $prices[$store]['price']) {
+                    $prices[$store] = ['code' => $r['code'], 'name' => $r['name'].' (מחושב לפי '.self::sizeText($wantSize).')', 'price' => $price, 'scaled' => true];
+                }
             }
         }
 
@@ -537,18 +557,49 @@ final class Prices
     /** The package size in kilograms, litres or units ("1 l"), or null when the chain doesn't say. */
     private static function size(array $row): ?string
     {
+        $m = self::measure($row);
+
+        return $m === null ? null : round($m[0], 3).' '.$m[1];
+    }
+
+    /**
+     * [amount, "kg" | "l" | "u"]: from the chain's quantity and unit, or a size string from size(). Counts come
+     * from the name when the chain says one unit for a pack ("ביצים 12 יח", "12 ביצים L").
+     */
+    private static function measure(array $row, ?string $size = null): ?array
+    {
+        if ($size !== null) {
+            [$amount, $kind] = explode(' ', $size);
+
+            return [(float) $amount, $kind];
+        }
         $unit = str_replace(['"', "'"], '', trim((string) $row['unit']));
+        $isCount = in_array($unit, ['יחידה', 'יחידות', 'יח', 'פריט', ''], true);
+        if ($isCount && (! is_numeric($row['quantity']) || (float) $row['quantity'] <= 1)
+            && preg_match('/(?<![\d.,])(\d{1,3})\s*(?:יח|ביצי)|^(\d{1,3})\s+\p{L}/u', (string) $row['name'], $m)
+            && (int) (($m[1] ?? '') ?: ($m[2] ?? '')) >= 2) {
+            return [(float) (($m[1] ?? '') ?: ($m[2] ?? '')), 'u'];
+        }
         $factor = match ($unit) {
             'גרם', 'גרמים', 'גר', 'ג', 'מיליליטר', 'מיליליטרים', 'מל' => 0.001,
-            'קילוגרם', 'קילוגרמים', 'קג', 'קילו', 'ליטר', 'ליטרים', 'ל', 'יחידה', 'יחידות', 'יח' => 1.0,
+            'קילוגרם', 'קילוגרמים', 'קג', 'קילו', 'ליטר', 'ליטרים', 'ל', 'יחידה', 'יחידות', 'יח', 'פריט' => 1.0,
             default => null,
         };
         if ($factor === null || ! is_numeric($row['quantity']) || $row['quantity'] <= 0) {
             return null;
         }
-        $kind = in_array($unit, ['יחידה', 'יחידות', 'יח'], true) ? 'u' : (in_array($unit, ['גרם', 'גרמים', 'גר', 'ג', 'קילוגרם', 'קילוגרמים', 'קג', 'קילו'], true) ? 'kg' : 'l');
+        $kind = $isCount ? 'u' : (in_array($unit, ['גרם', 'גרמים', 'גר', 'ג', 'קילוגרם', 'קילוגרמים', 'קג', 'קילו'], true) ? 'kg' : 'l');
 
-        return round($row['quantity'] * $factor, 3).' '.$kind;
+        return [round($row['quantity'] * $factor, 3), $kind];
+    }
+
+    private static function sizeText(array $m): string
+    {
+        return match ($m[1]) {
+            'u' => (int) $m[0].' יח׳',
+            'kg' => $m[0] < 1 ? (int) round($m[0] * 1000).' גרם' : $m[0].' ק״ג',
+            default => $m[0] < 1 ? (int) round($m[0] * 1000).' מ״ל' : $m[0].' ליטר',
+        };
     }
 
     private static function mostCommon(array $values): ?string

@@ -68,6 +68,7 @@ jobs:
           php server/tests/fold.php
           python3 scripts/test_build_sqlite.py
           php server/tests/towns.php
+          php server/tests/basket.php
           python3 scripts/build_sqlite.py site
       - name: Keep the geocoding cache
         run: |
