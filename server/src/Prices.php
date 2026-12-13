@@ -420,13 +420,15 @@ final class Prices
                 $prices[$store] = ['code' => $r['code'], 'name' => $r['name'], 'price' => (float) $r['price']];
             }
         }
-        // Still none: the same kind in another pack size, at its price per unit (12 eggs from a carton of 18).
+        // Another pack size of the same kind, at its price per unit (12 eggs from a carton of 18), when the store
+        // lacks the product: Osher Ad's cartons of 18 beat its organic dozen.
         $wantSize = $weighted ? null : self::measure($main[0], $size);
         if ($wantSize !== null) {
             foreach ($rows as $r) {
                 $store = $r['store'];
                 $own = $r['weighted'] ? null : self::measure($r);
-                if ((isset($prices[$store]) && ! ($prices[$store]['scaled'] ?? false)) || $own === null || $own[1] !== $wantSize[1]) {
+                // The product itself stays; another product of the same size gives way to a cheaper price per unit.
+                if ((isset($prices[$store]) && $prices[$store]['code'] === $code) || $own === null || $own[1] !== $wantSize[1]) {
                     continue;
                 }
                 $ratio = $wantSize[0] / $own[0];

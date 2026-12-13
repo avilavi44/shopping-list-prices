@@ -28,6 +28,9 @@ foreach ($chains as $chain => [$product, $price]) {
     if ($chain === 'osher') {
         $catalog[] = ['7290001201510', 'ביצים 30 יח בינוני ל', 30, 'יחידות', false, 'לסר'];
         $prices[] = 33.4;
+        // A dozen of another kind: the same size, but dearer per egg than the cartons of 18.
+        $catalog[] = ['7290002710004', "ביצים אורגני 12 יח'", 12, 'יחידות', false, 'מן הטבע'];
+        $prices[] = 24.9;
     }
     file_put_contents("$site/prices/$chain/catalog.json", json_encode($catalog));
     file_put_contents("$site/prices/$chain/1.json", json_encode(['p' => $prices]));
@@ -57,7 +60,7 @@ $byChain = array_column($r['stores'], null, 'chain');
 $line = fn ($chain) => $byChain[$chain]['lines'][0] ?? null;
 $check(count($r['stores']) === 4 && array_sum(array_map(fn ($q) => count($q['missing']), $r['stores'])) === 0, 'every chain prices the eggs, none counts them missing');
 $check(($line('carrefour')['price'] ?? null) === 14.54, 'a carton of "12 units" matches the carton of "1 unit" with 12 in its name');
-$check(($line('osher')['price'] ?? null) === 13.27 && str_contains($line('osher')['product'], 'מחושב לפי 12'), 'cartons of 18 are priced per egg for 12: '.json_encode($line('osher'), JSON_UNESCAPED_UNICODE));
+$check(($line('osher')['price'] ?? null) === 13.27 && str_contains($line('osher')['product'], 'מחושב לפי 12'), 'cartons of 18 are priced per egg for 12, below the organic dozen: '.json_encode($line('osher'), JSON_UNESCAPED_UNICODE));
 $check(($line('osher')['sameProduct'] ?? true) === false, 'a per-egg price is not the same product');
 $check($r['cheapest']['chain'] === 'osher', 'the cheapest per egg wins');
 
