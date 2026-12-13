@@ -135,8 +135,12 @@ check(! $err && ($out['count'] ?? 0) > 0, "find_stores פרדס חנה: {$out['c
 check(! $err && isset($out['cheapest']['estimatedTotal']), 'price_basket: cheapest '.($out['cheapest']['chain'] ?? '-').' ₪'.($out['cheapest']['estimatedTotal'] ?? '-')." ({$ms} ms)");
 [$s, $out, $err, $ms] = $call('get_deals', ['chain' => 'רמי לוי', 'limit' => 5]);
 check(! $err && ($out['count'] ?? 0) > 0, "get_deals רמי לוי: {$out['count']} deals ({$ms} ms)");
-[$s, $out, $err] = $call('compare_prices', ['product' => 'חלב', 'town' => 'תל אביב']);
-check($err && str_contains((string) $out, 'cover'), 'a town outside the region is explained');
+[$s, $out, $err] = $call('compare_prices', ['product' => 'חלב', 'town' => 'אילת']);
+check($err && str_contains((string) $out, 'cover'), 'a town far outside the region is explained');
+[$s, $out, $err] = $call('find_stores', ['town' => 'תל אביב']);
+check(! $err && ($out['place']['name'] ?? '') === 'תל אביב-יפו' && str_contains($out['note'] ?? '', 'radius_km'), 'a town just outside it gets the radius that reaches the nearest branch');
+[$s, $out, $err] = $call('find_stores', ['town' => 'עין השופט']);
+check(! $err && ($out['count'] ?? 0) > 0, "find_stores עין השופט: {$out['count']} stores");
 [$s, $out, $err] = $call('find_stores', ['town' => 'בלבלבלה']);
 check($err && str_contains((string) $out, 'not a town'), 'a made-up town is refused');
 
