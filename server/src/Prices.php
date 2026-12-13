@@ -9,7 +9,7 @@ final class Prices
 {
     public const CAVEAT = 'Shelf prices from the chains\' price-transparency files; club prices and coupons are not included. A deal is the chain\'s public deal as published by its main branch, so check it in the store.';
 
-    public const REGION = 'Haifa to Hadera, the Jezreel Valley and Pardes Hanna';
+    public const REGION = 'all of Israel';
 
     public function __construct(private PDO $db) {}
 
@@ -496,7 +496,7 @@ final class Prices
         return ['name' => $row['name'], 'lat' => (float) $row['lat'], 'lon' => (float) $row['lon']];
     }
 
-    /** Why a place has no stores: too small a radius, or a town beyond the region the prices cover. */
+    /** Why a place has no stores: too small a radius, or no branch of the chains in the data anywhere near. */
     private function noStores(array $place, float $radiusKm): string
     {
         $nearest = null;
@@ -512,7 +512,7 @@ final class Prices
         }
         $far = round($nearest[0]);
         if ($nearest[0] > 60) {
-            return "$text The prices cover ".self::REGION." for now; the nearest branch in the data is {$far} km away, in {$nearest[1]}.";
+            return "$text None of the chains in the data has a branch nearer: the nearest is {$far} km away, in {$nearest[1]}.";
         }
 
         return "$text The nearest branch is {$far} km away, in {$nearest[1]}: try radius_km ".min(60, (int) ceil($nearest[0])).'.';

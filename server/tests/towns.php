@@ -65,12 +65,12 @@ foreach (['תל אביב' => 'תל אביב-יפו', 'קרית שמונה' => '�
 }
 
 $r = $prices->stores(['town' => 'אילת']);
-$check($r['count'] === 0 && str_contains($r['note'] ?? '', 'for now') && str_contains($r['note'], 'in יקנעם'), 'find_stores in Eilat says the nearest branch is far, in Yokneam');
+$check($r['count'] === 0 && str_contains($r['note'] ?? '', 'nearest is') && str_contains($r['note'], 'in יקנעם'), 'find_stores in Eilat says the nearest branch is far, in Yokneam');
 try {
     $prices->compare(['town' => 'אילת', 'product' => '7290000000001']);
-    $check(false, 'compare_prices in Eilat explains the region');
+    $check(false, 'compare_prices in Eilat says how far the nearest branch is');
 } catch (DomainException $e) {
-    $check(str_contains($e->getMessage(), 'cover'), 'compare_prices in Eilat explains the region');
+    $check(str_contains($e->getMessage(), 'nearest is'), 'compare_prices in Eilat says how far the nearest branch is');
 }
 $r = $prices->stores(['town' => 'עין השופט', 'radius_km' => 3]);
 $check(str_contains($r['note'] ?? '', 'try radius_km 7'), 'find_stores with too small a radius suggests one that reaches the nearest branch');

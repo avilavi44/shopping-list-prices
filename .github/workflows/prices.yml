@@ -67,6 +67,7 @@ jobs:
           python3 scripts/fold.py
           php server/tests/fold.php
           python3 scripts/test_build_sqlite.py
+          python3 scripts/test_region.py
           php server/tests/towns.php
           php server/tests/basket.php
           python3 scripts/build_sqlite.py site
