@@ -136,7 +136,9 @@ check(! $err && isset($out['cheapest']['estimatedTotal']), 'price_basket: cheape
 [$s, $out, $err, $ms] = $call('get_deals', ['chain' => 'רמי לוי', 'limit' => 5]);
 check(! $err && ($out['count'] ?? 0) > 0, "get_deals רמי לוי: {$out['count']} deals ({$ms} ms)");
 [$s, $out, $err] = $call('compare_prices', ['product' => 'חלב', 'town' => 'תל אביב']);
-check($err && str_contains((string) $out, 'not a town'), 'a town outside the region is explained');
+check($err && str_contains((string) $out, 'cover'), 'a town outside the region is explained');
+[$s, $out, $err] = $call('find_stores', ['town' => 'בלבלבלה']);
+check($err && str_contains((string) $out, 'not a town'), 'a made-up town is refused');
 
 echo "Refresh\n";
 [$s, , $b] = http('POST', "$base/token", $formHeader, form(['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token'], 'client_id' => $clientId]));

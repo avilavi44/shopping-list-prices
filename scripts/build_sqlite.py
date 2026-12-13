@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from fold import fold  # noqa: E402
+from places import all_towns  # noqa: E402
 
 SCHEMA = """
 create table meta (key text primary key, value text not null);
@@ -35,7 +36,7 @@ create table stores (
   items integer,
   unique (chain, store_id)
 );
-create table towns (name text not null, alias text not null, lat real not null, lon real not null);
+create table towns (name text not null, alias text not null, lat real not null, lon real not null, pop integer not null);
 create table products (
   id integer primary key,
   chain text not null,
@@ -62,22 +63,12 @@ UNKNOWN = {"", ",", "---", "לא ידוע", "unknown", "Unknown", "כללי"}
 
 
 def town_centres(index: dict, region: dict) -> list[tuple]:
-    """Each region town and every spelling of it, at the town's own lat/lon when region.json gives one (a kibbutz
-    or village with no branch of its own), else at the average place of its stores (a town with neither is left
-    out)."""
-    rows = []
-    for town in region.get("cities", []):
-        names = set(town.get("aliases", [])) | {town["name"]}
-        if town.get("lat") is not None and town.get("lon") is not None:
-            lat, lon = float(town["lat"]), float(town["lon"])
-        else:
-            spots = [(s["lat"], s["lon"]) for s in index["stores"] if s.get("city") in names and s.get("lat")]
-            if not spots:
-                continue
-            lat = sum(p[0] for p in spots) / len(spots)
-            lon = sum(p[1] for p in spots) / len(spots)
-        rows += [(town["name"], alias, lat, lon) for alias in sorted({fold(a) for a in names})]
-    return rows
+    """Every town in Israel by every spelling it is known by (places.all_towns), with its population, so a
+    short name typed by a person finds the largest town it could mean."""
+    rows = set()
+    for town in all_towns(region.get("cities", []), index["stores"]):
+        rows |= {(town["name"], fold(n), town["lat"], town["lon"], town["pop"]) for n in town["names"]}
+    return sorted(rows)
 
 
 def build(site: Path, region_file: Path) -> Path:
@@ -96,7 +87,7 @@ def build(site: Path, region_file: Path) -> Path:
         online = chain.get("online") or {}
         db.execute("insert into chains values (?, ?, ?, ?)",
                    (chain["id"], chain["name"], online.get("home"), online.get("search")))
-    db.executemany("insert into towns values (?, ?, ?, ?)", town_centres(index, region))
+    db.executemany("insert into towns values (?, ?, ?, ?, ?)", town_centres(index, region))
 
     for chain in index["chains"]:
         folder = site / "prices" / chain["id"]

@@ -29,7 +29,7 @@ class TownCentres(unittest.TestCase):
     def test_ein_hashofet_has_its_own_place_without_stores(self):
         rows = [r for r in town_centres({"stores": []}, region()) if r[0] == "עין השופט"]
         self.assertTrue(rows, "Ein HaShofet is missing from the towns")
-        for _, _, lat, lon in rows:
+        for _, _, lat, lon, _ in rows:
             self.assertEqual((lat, lon), EIN_HASHOFET)
         aliases = {r[1] for r in rows}
         for spelling in ("עין השופט", "עין-השופט", "Ein HaShofet", "ein hashofet"):
@@ -40,17 +40,29 @@ class TownCentres(unittest.TestCase):
         rows = [r for r in town_centres({"stores": [store]}, region()) if r[0] == "עין השופט"]
         self.assertEqual({(r[2], r[3]) for r in rows}, {EIN_HASHOFET})
 
-    def test_other_towns_still_sit_at_their_stores(self):
-        stores = [{"city": "יקנעם", "lat": 32.66, "lon": 35.10}, {"city": "יקנעם", "lat": 32.64, "lon": 35.12}]
-        rows = [r for r in town_centres({"stores": stores}, region()) if r[0] == "יקנעם"]
-        self.assertTrue(rows)
-        for _, _, lat, lon in rows:
-            self.assertAlmostEqual(lat, 32.65)
-            self.assertAlmostEqual(lon, 35.11)
+    def test_every_town_in_israel_is_a_place(self):
+        rows = town_centres({"stores": []}, region())
+        places = {r[1]: r for r in rows}
+        # Eilat, Kiryat Shmona and Tel Aviv have no branch in the data, but a person can still name them.
+        for spelling, name in [("אילת", "אילת"), ("קרית שמונה", "קריית שמונה"), ("קריית שמונה", "קריית שמונה"),
+                               ("תל אביב", "תל אביב-יפו"), ("תל אביב-יפו", "תל אביב-יפו")]:
+            self.assertIn(fold(spelling), places, spelling)
+            self.assertEqual(places[fold(spelling)][0], name, spelling)
+        self.assertGreater(len({r[0] for r in rows}), 1200)
 
-    def test_a_town_with_no_place_and_no_stores_is_left_out(self):
-        towns = {r[0] for r in town_centres({"stores": []}, region())}
-        self.assertNotIn("יקנעם", towns)
+    def test_region_towns_keep_their_names_at_the_cbs_place(self):
+        stores = [{"city": "יקנעם", "lat": 32.0, "lon": 34.0}]
+        rows = [r for r in town_centres({"stores": stores}, region()) if r[0] == "יקנעם"]
+        aliases = {r[1] for r in rows}
+        self.assertIn(fold("יקנעם עילית"), aliases)
+        for _, _, lat, lon, pop in rows:
+            self.assertAlmostEqual(lat, 32.65, places=1)
+            self.assertAlmostEqual(lon, 35.10, places=1)
+            self.assertGreater(pop, 20000)
+
+    def test_a_neighbourhood_spelling_does_not_take_a_towns_name(self):
+        rows = [r for r in town_centres({"stores": []}, region()) if r[1] == fold("מחניים")]
+        self.assertEqual({r[0] for r in rows}, {"מחניים"})
 
     def test_no_duplicate_aliases(self):
         rows = town_centres({"stores": []}, region())

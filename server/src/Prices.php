@@ -9,6 +9,8 @@ final class Prices
 {
     public const CAVEAT = 'Shelf prices from the chains\' price-transparency files; club prices and coupons are not included. A deal is the chain\'s public deal as published by its main branch, so check it in the store.';
 
+    public const REGION = 'Haifa to Hadera, the Jezreel Valley and Pardes Hanna';
+
     public function __construct(private PDO $db) {}
 
     public static function open(string $file): self
@@ -58,6 +60,7 @@ final class Prices
             'radiusKm' => $radius,
             'count' => count($stores),
             'stores' => array_map(fn ($s) => self::storeOut($s), $stores),
+            ...($stores === [] ? ['note' => $this->noStores($place, $radius)] : []),
         ];
     }
 
@@ -68,7 +71,7 @@ final class Prices
         [$code, $chosen, $others] = $this->pick(self::text($args, 'product', true));
         $stores = $this->nearby($place, $radius);
         if ($stores === []) {
-            throw new DomainException("No stores within {$radius} km of {$place['name']}. Try a larger radius_km.");
+            throw new DomainException($this->noStores($place, $radius));
         }
         $ids = array_column($stores, 'id');
         $marks = implode(',', array_fill(0, count($ids), '?'));
@@ -114,7 +117,7 @@ final class Prices
         $radius = self::number($args, 'radius_km', 10, 1, 60);
         $stores = $this->nearby($place, $radius);
         if ($stores === []) {
-            throw new DomainException("No stores within {$radius} km of {$place['name']}. Try a larger radius_km.");
+            throw new DomainException($this->noStores($place, $radius));
         }
         // The nearest branch of each chain, as the app compares.
         $nearest = [];
@@ -243,12 +246,14 @@ final class Prices
 
         return [
             'generated' => $generated,
-            'region' => 'Haifa to Hadera, the Jezreel Valley and Pardes Hanna',
+            'region' => self::REGION,
             'chains' => count($out),
             'stores' => array_sum(array_column($out, 'stores')),
             'staleChains' => array_values(array_column(array_filter($out, fn ($c) => $c['stale']), 'chain')),
             'perChain' => $out,
-            'towns' => $this->db->query('select distinct name from towns order by name')->fetchAll(PDO::FETCH_COLUMN),
+            // Any town in Israel names a place; these are the ones with branches in the data.
+            'townsWithStores' => $this->db->query("select distinct city from stores where city is not null and city != '' order by city")->fetchAll(PDO::FETCH_COLUMN),
+            'placesKnown' => (int) $this->db->query('select count(distinct name) from towns')->fetchColumn(),
         ];
     }
 
@@ -466,7 +471,7 @@ final class Prices
 
     // MARK: Places
 
-    /** A town from the region (any spelling it is known by) or a lat/lon. */
+    /** Any town in Israel (by any spelling it is known by; a short name is the largest town it could mean) or a lat/lon. */
     private function place(array $args): array
     {
         if (isset($args['lat'], $args['lon']) && is_numeric($args['lat']) && is_numeric($args['lon'])) {
@@ -477,15 +482,40 @@ final class Prices
             throw new DomainException('Give a town (e.g. "יקנעם") or lat and lon.');
         }
         $folded = Fold::text($town);
-        $stmt = $this->db->prepare('select name, lat, lon from towns where alias = ? or alias like ? order by alias = ? desc limit 1');
+        $stmt = $this->db->prepare('select name, lat, lon from towns where alias = ? or alias like ? order by alias = ? desc, pop desc limit 1');
         $stmt->execute([$folded, $folded.'%', $folded]);
         $row = $stmt->fetch();
         if (! $row) {
-            $known = implode(', ', $this->db->query('select distinct name from towns order by name')->fetchAll(PDO::FETCH_COLUMN));
-            throw new DomainException("\"$town\" is not a town in the price data's region. Known towns: $known. Or pass lat and lon.");
+            $like = $this->db->prepare("select name from towns where alias like ? group by name order by max(pop) desc limit 5");
+            $like->execute(['%'.$folded.'%']);
+            $guesses = $like->fetchAll(PDO::FETCH_COLUMN);
+            $hint = $guesses ? ' Did you mean: '.implode(', ', $guesses).'?' : '';
+            throw new DomainException("\"$town\" is not a town in Israel that the data knows.$hint Or pass lat and lon.");
         }
 
         return ['name' => $row['name'], 'lat' => (float) $row['lat'], 'lon' => (float) $row['lon']];
+    }
+
+    /** Why a place has no stores: too small a radius, or a town beyond the region the prices cover. */
+    private function noStores(array $place, float $radiusKm): string
+    {
+        $nearest = null;
+        foreach ($this->db->query('select city, lat, lon from stores where lat is not null') as $s) {
+            $km = self::km($place['lat'], $place['lon'], (float) $s['lat'], (float) $s['lon']);
+            if ($nearest === null || $km < $nearest[0]) {
+                $nearest = [$km, $s['city']];
+            }
+        }
+        $text = "No stores within {$radiusKm} km of {$place['name']}.";
+        if ($nearest === null) {
+            return $text;
+        }
+        $far = round($nearest[0]);
+        if ($nearest[0] > 60) {
+            return "$text The prices cover ".self::REGION." for now; the nearest branch in the data is {$far} km away, in {$nearest[1]}.";
+        }
+
+        return "$text The nearest branch is {$far} km away, in {$nearest[1]}: try radius_km ".min(60, (int) ceil($nearest[0])).'.';
     }
 
     /** Stores within the radius, nearest first. */

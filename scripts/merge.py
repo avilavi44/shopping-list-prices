@@ -1,6 +1,9 @@
 """Join the per-chain branch lists into site/index.json and place every branch on the map."""
 import datetime, glob, math, re, json, os, sys, time, urllib.parse, urllib.request
 
+sys.path.insert(0, os.path.dirname(__file__))
+from places import all_towns  # noqa: E402
+
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 CACHE = os.path.join(ROOT, "geocache.json")
 AGENT = "shopping-list-prices/1.0 (+https://github.com/avilavi44/shopping-list-prices)"
@@ -56,13 +59,17 @@ def main():
     site = sys.argv[1]
     chains = load(os.path.join(ROOT, "config", "chains.json"), {})
     geo = Geocoder()
+    region = load(os.path.join(ROOT, "config", "region.json"), {}).get("cities", [])
+    towns = all_towns(region)
+    # The register's point for a town, by any of its spellings; the geocoder only for a town it doesn't know.
+    centre = {n: [t["lat"], t["lon"]] for t in towns for n in t["names"]}
     stores, used = [], set()
     for path in sorted(glob.glob(os.path.join(site, "stores", "*.json"))):
         chain = os.path.basename(path)[:-5]
         for s in load(path, []):
             address = re.sub(r"^(רחוב|רח['.]|שד['.]?|שדרות)\s*", "", s["address"].strip())
             address = "" if address.lower() in ("", "unknown") else address
-            town = geo.find(s["city"])
+            town = centre.get(s["city"]) or geo.find(s["city"])
             point = (address and geo.find(f"{address}, {s['city']}")) or geo.find(f"{s['name']}, {s['city']}")
             # A street of the same name in another town ("הנשיא 10, חדרה" found in Binyamina) is not the branch.
             if point and town and km(point, town) > MAX_FROM_TOWN_KM:
@@ -81,10 +88,13 @@ def main():
         "chains": [{"id": c, "name": v["name"], **({"online": v["online"]} if "online" in v else {})}
                    for c, v in chains.items() if c in used],
         "stores": stores,
+        # Every town in Israel, so the app can place anyone, including a town with no branch of its own.
+        "towns": [{"name": t["name"], "lat": round(t["lat"], 4), "lon": round(t["lon"], 4), "pop": t["pop"]}
+                  for t in towns],
     }
     with open(os.path.join(site, "index.json"), "w", encoding="utf-8") as fh:
         json.dump(index, fh, ensure_ascii=False, separators=(",", ":"))
-    print(f"index: {len(index['chains'])} chains, {len(stores)} branches")
+    print(f"index: {len(index['chains'])} chains, {len(stores)} branches, {len(towns)} towns")
 
 
 if __name__ == "__main__":

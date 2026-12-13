@@ -2,8 +2,8 @@
 
 /**
  * The tools that take a town (find_stores, compare_prices, price_basket) against a small prices.sqlite built by
- * scripts/build_sqlite.py from config/region.json: Ein HaShofet, a kibbutz with no branch of its own, is a place
- * by every spelling, at its own coordinates.
+ * scripts/build_sqlite.py from config/region.json and config/towns.json: Ein HaShofet, a kibbutz with no branch of its
+ * own, is a place by every spelling, at its own coordinates, and so is every other town in Israel.
  *
  *     php server/tests/towns.php
  */
@@ -55,13 +55,31 @@ $check($r['place']['name'] === 'עין השופט' && $r['count'] === 1 && $r['c
 $r = $prices->basket(['town' => 'Ein HaShofet', 'items' => [['barcode' => '7290000000001', 'quantity' => 2]]]);
 $check($r['place']['name'] === 'עין השופט', 'price_basket near Ein HaShofet');
 
-$check(in_array('עין השופט', $prices->status()['towns'], true), 'data_status lists Ein HaShofet');
+$status = $prices->status();
+$check($status['placesKnown'] > 1200, 'data_status: every town in Israel is a place ('.$status['placesKnown'].')');
+$check($status['townsWithStores'] === ['חיפה', 'יקנעם'], 'data_status lists the towns that have branches');
+
+foreach (['תל אביב' => 'תל אביב-יפו', 'קרית שמונה' => 'קריית שמונה', 'קריית שמונה' => 'קריית שמונה', 'אילת' => 'אילת', 'בנימינה' => 'בנימינה'] as $typed => $name) {
+    $r = $prices->stores(['town' => $typed]);
+    $check($r['place']['name'] === $name, "find_stores \"$typed\" is $name");
+}
+
+$r = $prices->stores(['town' => 'אילת']);
+$check($r['count'] === 0 && str_contains($r['note'] ?? '', 'for now') && str_contains($r['note'], 'in יקנעם'), 'find_stores in Eilat says the nearest branch is far, in Yokneam');
+try {
+    $prices->compare(['town' => 'אילת', 'product' => '7290000000001']);
+    $check(false, 'compare_prices in Eilat explains the region');
+} catch (DomainException $e) {
+    $check(str_contains($e->getMessage(), 'cover'), 'compare_prices in Eilat explains the region');
+}
+$r = $prices->stores(['town' => 'עין השופט', 'radius_km' => 3]);
+$check(str_contains($r['note'] ?? '', 'try radius_km 7'), 'find_stores with too small a radius suggests one that reaches the nearest branch');
 
 try {
-    $prices->stores(['town' => 'עין שמר']);
-    $check(false, 'a region town with no place and no stores is still refused');
-} catch (DomainException) {
-    $check(true, 'a region town with no place and no stores is still refused');
+    $prices->stores(['town' => 'בלבלבלה']);
+    $check(false, 'a made-up town is refused');
+} catch (DomainException $e) {
+    $check(str_contains($e->getMessage(), 'not a town in Israel'), 'a made-up town is refused');
 }
 
 array_map('unlink', glob("$site/prices/test/*"));
