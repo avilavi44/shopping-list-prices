@@ -1,5 +1,5 @@
 """Join the per-chain branch lists into site/index.json and place every branch on the map."""
-import datetime, glob, re, json, os, sys, time, urllib.parse, urllib.request
+import datetime, glob, math, re, json, os, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 CACHE = os.path.join(ROOT, "geocache.json")
@@ -44,6 +44,14 @@ class Geocoder:
             json.dump(self.cache, fh, ensure_ascii=False, indent=0, sort_keys=True)
 
 
+MAX_FROM_TOWN_KM = 10
+
+
+def km(a, b):
+    """Rough distance in km between two [lat, lon] points; plenty for telling towns apart."""
+    return math.hypot((a[0] - b[0]) * 111.0, (a[1] - b[1]) * 111.0 * math.cos(math.radians(a[0])))
+
+
 def main():
     site = sys.argv[1]
     chains = load(os.path.join(ROOT, "config", "chains.json"), {})
@@ -54,9 +62,13 @@ def main():
         for s in load(path, []):
             address = re.sub(r"^(רחוב|רח['.]|שד['.]?|שדרות)\s*", "", s["address"].strip())
             address = "" if address.lower() in ("", "unknown") else address
+            town = geo.find(s["city"])
             point = (address and geo.find(f"{address}, {s['city']}")) or geo.find(f"{s['name']}, {s['city']}")
+            # A street of the same name in another town ("הנשיא 10, חדרה" found in Binyamina) is not the branch.
+            if point and town and km(point, town) > MAX_FROM_TOWN_KM:
+                point = None
             approx = not point
-            point = point or geo.find(s["city"])
+            point = point or town
             if not point:
                 continue
             # "approx": only the town is known; the app looks the address up on the phone.
