@@ -59,6 +59,10 @@ jobs:
           else
             echo "no Israel chains yet"
           fi
+      - name: Keep the last prices of a chain that failed tonight
+        run: |
+          python3 scripts/test_keep_last.py
+          python3 scripts/keep_last.py site https://avilavi44.github.io/shopping-list-prices/
       - run: cp -r web/. site/
       - run: python3 scripts/merge.py site
       # One SQLite file of everything, for the prices MCP server (server/), which downloads it each morning.
