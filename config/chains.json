@@ -2,15 +2,17 @@
  "SHUFERSAL": {
   "name": "שופרסל",
   "online": {
-   "home": "https://www.shufersal.co.il/online/he",
-   "search": "https://www.shufersal.co.il/online/he/search?text={q}"
+   "home": "https://www.shufersal.co.il/online/he/quick-buy?isWishLists=false",
+   "search": "https://www.shufersal.co.il/online/he/search?text={q}",
+   "paste": "הרשימה מועתקת: מדביקים בתיבה שנפתחת ולוחצים על \"צרו לי רשימה\""
   }
  },
  "RAMI_LEVY": {
   "name": "רמי לוי",
   "online": {
-   "home": "https://www.rami-levy.co.il/he/online",
-   "search": "https://www.rami-levy.co.il/he/online/search?q={q}"
+   "home": "https://www.rami-levy.co.il/he",
+   "search": "https://www.rami-levy.co.il/he/online/search?q={q}",
+   "paste": "הרשימה מועתקת: באתר לוחצים למעלה על \"קניה מהירה\" ומדביקים"
   }
  },
  "VICTORY_NEW_SOURCE": {
