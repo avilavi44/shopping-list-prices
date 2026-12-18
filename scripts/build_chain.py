@@ -4,7 +4,7 @@ Writes:
   <out>/stores/<CHAIN>.json          branches in the region (no coordinates yet)
   <out>/prices/<CHAIN>/<store>.json  one compact price list per branch
 """
-import asyncio, datetime, glob, json, os, re, shutil, sys, tempfile
+import asyncio, datetime, glob, hashlib, json, os, re, shutil, sys, tempfile
 
 from il_supermarket_scarper import ScraperFactory, FileTypesFilters
 from il_supermarket_scarper.utils import DiskFileOutput
@@ -120,6 +120,12 @@ def read_deals(chain, work, store, known_codes):
     return sorted(deals.values())
 
 
+def fingerprint(codes):
+    """Names a catalog by its products in order. A branch file carries its catalog's, because its prices are matched by
+    place: a phone that downloaded the two on different nights sees they don't belong together."""
+    return hashlib.sha256("\n".join(codes).encode()).hexdigest()[:16]
+
+
 def write_json(path, value, pretty=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -167,7 +173,7 @@ def main():
     write_json(os.path.join(out, "prices", chain, "catalog.json"), [catalog[c] for c in codes])
     for sid, prices in branch_prices.items():
         write_json(os.path.join(out, "prices", chain, f"{sid}.json"),
-                   {"date": stores[sid]["date"], "p": [prices.get(c) for c in codes]})
+                   {"date": stores[sid]["date"], "of": fingerprint(codes), "p": [prices.get(c) for c in codes]})
     if branch_prices:
         deals = read_deals(chain, work, max(branch_prices, key=lambda sid: stores[sid]["items"]), set(codes))
         write_json(os.path.join(out, "prices", chain, "deals.json"), {"date": today.strftime("%Y%m%d"), "d": deals})
