@@ -37,7 +37,8 @@ assert after(tonight=1, last=144) == (144, "20261213"), "one branch of 144 is a 
 assert after(tonight=0, last=67) == (67, "20261213"), "a failed build keeps the last prices"
 assert after(tonight=140, last=144) == (140, "20261214"), "a few missing branches are a normal night"
 assert after(tonight=5, last=0) == (5, "20261214"), "a new chain goes in"
-assert after(tonight=0, last=67, last_date="20261210") is None, "old prices are let go"
+assert after(tonight=0, last=67, last_date="20261207") == (67, "20261207"), "a week without the chain's files is waited out"
+assert after(tonight=0, last=67, last_date="20261206") is None, "older prices are let go"
 assert after(tonight=1, last=144, lose="7.json") == (1, "20261214"), "half a copy is worse than tonight's"
 
 

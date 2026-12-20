@@ -9,7 +9,7 @@ Usage: keep_last.py <site folder> <published site, a URL ending with />
 import concurrent.futures, datetime, http.client, json, os, shutil, sys, time, urllib.error, urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-MAX_DAYS = 3
+MAX_DAYS = 7  # raised from 3 on 2026-12-20, when the server nine chains publish on went down
 
 
 def fetch(url, waits=(2, 10, 30)):
