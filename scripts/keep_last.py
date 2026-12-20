@@ -6,21 +6,28 @@ branches. Prices older than MAX_DAYS are let go, so a chain that stopped publish
 
 Usage: keep_last.py <site folder> <published site, a URL ending with />
 """
-import concurrent.futures, datetime, json, os, shutil, sys, urllib.error, urllib.request
+import concurrent.futures, datetime, http.client, json, os, shutil, sys, time, urllib.error, urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 MAX_DAYS = 3
 
 
-def fetch(url):
-    """The file's bytes, or None when the site doesn't have it. Any other trouble stops the run."""
-    try:
-        with urllib.request.urlopen(url, timeout=60) as answer:
-            return answer.read()
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        raise
+def fetch(url, waits=(2, 10, 30)):
+    """The file's bytes, or None when the site doesn't have it. Asks again, after each of the waits (seconds), when the
+    site or the connection has a hiccup; trouble that lasts stops the run."""
+    for wait in (*waits, None):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as answer:
+                return answer.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            if wait is None or (error.code < 500 and error.code != 429):
+                raise
+        except (OSError, http.client.IncompleteRead):
+            if wait is None:
+                raise
+        time.sleep(wait)
 
 
 def recent(branches, today):
