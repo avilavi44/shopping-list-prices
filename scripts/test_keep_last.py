@@ -1,8 +1,8 @@
 """A bad night doesn't take a chain off the phones: python3 scripts/test_keep_last.py"""
-import datetime, json, os, pathlib, sys, tempfile
+import datetime, http.server, json, os, pathlib, sys, tempfile, threading, urllib.error
 
 sys.path.insert(0, os.path.dirname(__file__))
-from keep_last import keep  # noqa: E402
+from keep_last import fetch, keep  # noqa: E402
 
 TODAY = datetime.date(2026, 12, 14)
 
@@ -37,6 +37,35 @@ assert after(tonight=1, last=144) == (144, "20261213"), "one branch of 144 is a 
 assert after(tonight=0, last=67) == (67, "20261213"), "a failed build keeps the last prices"
 assert after(tonight=140, last=144) == (140, "20261214"), "a few missing branches are a normal night"
 assert after(tonight=5, last=0) == (5, "20261214"), "a new chain goes in"
-assert after(tonight=0, last=67, last_date="20261210") is None, "old prices are let go"
+assert after(tonight=0, last=67, last_date="20261207") == (67, "20261207"), "a week without the chain's files is waited out"
+assert after(tonight=0, last=67, last_date="20261206") is None, "older prices are let go"
 assert after(tonight=1, last=144, lose="7.json") == (1, "20261214"), "half a copy is worse than tonight's"
+
+
+def fetched(*codes):
+    """(what fetch gives, requests it made) from a real server that answers with these codes in turn."""
+    left = list(codes)
+
+    class Answer(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(left.pop(0))
+            self.end_headers()
+            self.wfile.write(b"prices")
+
+        def log_message(self, *args): pass
+
+    with http.server.HTTPServer(("127.0.0.1", 0), Answer) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            result = fetch(f"http://127.0.0.1:{server.server_port}/", waits=(0, 0))
+        except urllib.error.HTTPError as error:
+            result = error.code
+        server.shutdown()
+    return result, len(codes) - len(left)
+
+
+assert fetched(503, 200) == (b"prices", 2), "one hiccup of the site doesn't stop the night's publish"
+assert fetched(503, 503, 503, 200) == (503, 3), "a site that stays down does stop it, so no chain is lost"
+assert fetched(404, 200) == (None, 1), "a file that isn't there is not asked for again"
+assert fetched(403, 200) == (403, 1), "a refusal is not asked for again"
 print("keep_last: all passed")
