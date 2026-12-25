@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 git pull -q --ff-only
 [ -d .venv ] || "${PYTHON:-$(command -v python3.12 || command -v python3)}" -m venv .venv
-.venv/bin/pip install -q il-supermarket-scraper==1.1.5
+.venv/bin/pip install -q il-supermarket-scraper==1.1.8
 out=$(mktemp -d)
 for chain in $(.venv/bin/python -c 'import json; print(" ".join(k for k,v in json.load(open("config/chains.json")).items() if v.get("israelOnly")))'); do
   PYTHONPATH=scripts .venv/bin/python scripts/build_chain.py "$chain" "$out" || echo "$chain failed"
