@@ -1,8 +1,13 @@
 """Download one chain's branch list and latest full price files for branches in the region.
 
+Usage: build_chain.py <CHAIN> <out> [published site, a URL ending with /]
+
 Writes:
   <out>/stores/<CHAIN>.json          branches in the region (no coordinates yet)
   <out>/prices/<CHAIN>/<store>.json  one compact price list per branch
+
+A chain that publishes no Stores file (Osher Ad and Rami Levy stopped in December 2026) keeps the branches the published
+site lists for it, and gets tonight's prices for those.
 """
 import asyncio, datetime, glob, hashlib, json, os, re, shutil, sys, tempfile
 
@@ -11,6 +16,7 @@ from il_supermarket_scarper.utils import DiskFileOutput
 
 from xmlnorm import records, promotions
 from region import Region
+from keep_last import fetch
 
 # Branches that aren't a supermarket you walk into: delivery-only depots, and Shufersal's BE drugstores.
 ONLINE_ONLY = re.compile(r"וולט|wolt|אונליין|משלוחים|online|ליקוט|^\s*be\b", re.I)
@@ -32,10 +38,20 @@ def store_key(raw):
     return str(int(raw)) if raw.isdigit() else raw
 
 
-def branches_in_region(chain, work, region):
+def published_branches(chain, live):
+    """The branches the site lists for the chain now, as branches_in_region gives them; {} when it lists none."""
+    body = fetch(f"{live}stores/{chain}.json") if live else None
+    return {b["id"]: {k: b[k] for k in ("id", "name", "address", "city")} for b in json.loads(body or "[]")}
+
+
+def branches_in_region(chain, work, region, live=None):
     files = download(chain, FileTypesFilters.STORE_FILE.name, os.path.join(work, "stores"), limit=1)
     if not files:
-        raise SystemExit(f"{chain}: no stores file")
+        out = published_branches(chain, live)
+        if not out:
+            raise SystemExit(f"{chain}: no stores file, and the site lists no branches")
+        print(f"::warning::{chain}: no stores file, kept the {len(out)} branches the site lists")
+        return out
     out = {}
     for r in records(max(files, key=os.path.getsize), "storeid"):
         name, address = r.get("storename", ""), r.get("address", "")
@@ -135,9 +151,10 @@ def write_json(path, value, pretty=False):
 
 def main():
     chain, out = sys.argv[1], sys.argv[2]
+    live = sys.argv[3] if len(sys.argv) > 3 else None
     region = Region.load()
     work = tempfile.mkdtemp()
-    stores = branches_in_region(chain, work, region)
+    stores = branches_in_region(chain, work, region, live)
     print(f"{chain}: {len(stores)} branches in region")
     if not stores:
         return
